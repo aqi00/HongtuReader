@@ -1,0 +1,11 @@
+{
+  "name": "djvu",
+  "version": "1.0.0",
+  "description": "DJVU 文件解析与阅读模块（HAR）",
+  "main": "./src/main/ets/Index.ets",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "libdjvu.so": "file:./src/main/cpp/types/libdjvu"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "src": [
+    "pages/Index",
+    "pages/PdfReaderPage",
+    "pages/PdfManagerPage",
+    "pages/EpubReaderPage",
+    "pages/MobiReaderPage",
+    "pages/Azw3ReaderPage",
+    "pages/DjvuReaderPage",
+    "pages/RtfReaderPage",
+    "pages/ChmReaderPage",
+    "pages/MdReaderPage",
+    "pages/Fb2ReaderPage",
+    "pages/DocxReaderPage",
+    "pages/XlsxReaderPage",
+    "pages/PptxReaderPage",
+    "pages/VsdxReaderPage",
+    "pages/MhtReaderPage",
+    "pages/CajReaderPage",
+    "pages/OfdReaderPage",
+    "pages/CbzReaderPage",
+    "pages/XmlReaderPage",
+    "pages/XpsReaderPage",
+    "pages/OdtReaderPage",
+    "pages/UmdReaderPage",
+    "pages/CebReaderPage"
+  ]
+}
