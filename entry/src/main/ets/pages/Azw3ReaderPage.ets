@@ -9,8 +9,8 @@ struct Azw3ReaderPage {
   @State beginRead: boolean = false;
   @State bookTitle: string = '';
   @State pixelMap: PixelMap | undefined = undefined;
-  // 确保在工程目录src/main/resources/resfile里存在mao.azw3文档
-  private fileName: string = 'mao.azw3';
+  // 确保在工程目录src/main/resources/resfile里存在war.azw3文档
+  private fileName: string = 'war.azw3';
   private readerController = new readerCore.ReaderComponentController();
 
   aboutToAppear() {
