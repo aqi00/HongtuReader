@@ -96,9 +96,9 @@ export class UmdHtml {
     const body =
       '<h1>UmdApp</h1>' +
       '<p class="tip">鸿蒙版 UMD 电子书阅读器，解析逻辑移植自 legado 的 umdlib。</p>' +
-      '<p class="tip">1. 点击「打开文件」从存储中选择任意 .umd 文件；<br>' +
-      '2. 或点击顶部的样例按钮直接打开 resfile 中的内置 UMD；<br>' +
-      '3. 通过「目录」下拉框或「上一章 / 下一章」切换章节。</p>';
+      '<p class="tip">1. 点击「打开文件」从存储中选择任意 .umd 文件；</p>' +
+      '<p class="tip">2. 或点击顶部的样例按钮直接打开 resfile 中的内置 UMD；</p>' +
+      '<p class="tip">3. 通过「目录」下拉框或「上一章 / 下一章」切换章节。</p>';
     return UmdHtml.head('UmdApp', '') + body + '</body></html>';
   }
 

@@ -5,7 +5,7 @@
  * 解析链路由 RtfExtract（RTF → HTML，图片内联 base64）驱动，渲染交给 ArkWeb。
  */
 import common from '@ohos.app.ability.common';
-import { picker } from '@kit.CoreFileKit';
+import { fileIo, picker } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 
 import { FileUtil } from '../rtf/FileUtil';
@@ -26,6 +26,7 @@ const HTML_NAME = 'index.html';
 @Component
 struct RtfReaderPage {
   @State title: string = 'RtfReader';
+  @State htmlContent: string = RtfApp.buildWelcomeHtml();
   private controller: webview.WebviewController = new webview.WebviewController();
   private context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
   /** 样例 RTF 所在的沙箱目录 */
@@ -39,6 +40,23 @@ struct RtfReaderPage {
     FileUtil.ensureDir(this.outDir);
   }
 
+  /**
+   * 渲染 HTML：写入沙箱文件后用 file:// 加载。
+   * 不用 loadData：其内部拼 data: URL 时不编码 '#'，HTML 中的 CSS 颜色(#222)会被
+   * 当成 URL fragment 截断，真机上表现为白屏。
+   */
+  private renderHtml(html: string): void {
+    const target: string = this.outDir + '/preview.html';
+    const file = fileIo.openSync(target,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      fileIo.writeSync(file.fd, html);
+    } finally {
+      fileIo.closeSync(file);
+    }
+    this.controller.loadUrl('file://' + target);
+  }
+
   /** 点击【文本RTF】/【图文RTF】：解析沙箱目录下的样例文件。 */
   private openSample(name: string): void {
     const path = `${this.sampleDir}/${name}`;
@@ -50,7 +68,8 @@ struct RtfReaderPage {
     this.title = name;
     try {
       const result = RtfExtract.extract(path, this.outDir, HTML_NAME);
-      this.controller.loadData(result.html, 'text/html', 'UTF-8');
+      this.htmlContent = result.html;
+      this.renderHtml(this.htmlContent);
     } catch (e) {
       console.error(`${TAG} openSample fail: ${e}`);
       this.toast(`解析失败: ${e}`);
@@ -71,7 +90,8 @@ struct RtfReaderPage {
       const uri = uris[0];
       this.title = FileUtil.baseName(uri);
       const result = RtfExtract.extractBytes(FileUtil.readBytesByUri(uri), this.outDir, HTML_NAME);
-      this.controller.loadData(result.html, 'text/html', 'UTF-8');
+      this.htmlContent = result.html;
+      this.renderHtml(this.htmlContent);
       console.info(`${TAG} html path: ${result.htmlPath}`);
     } catch (e) {
       console.error(`${TAG} openFile fail: ${e}`);
@@ -112,11 +132,47 @@ struct RtfReaderPage {
       Web({ src: '', controller: this.controller })
         .width('100%')
         .layoutWeight(1)
+        .javaScriptAccess(true)
+        .domStorageAccess(true)
         .zoomAccess(true)
-        .backgroundColor(Color.White);
+        .fileAccess(true)
+        .cacheMode(CacheMode.None)
+        .backgroundColor(Color.White)
+        .onControllerAttached(() => {
+          // Web 首帧 attach 时立即 loadUrl 会被丢弃，延迟到首帧之后再加载欢迎页
+          setTimeout(() => {
+            this.renderHtml(this.htmlContent);
+          }, 200);
+        });
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Color.White);
+  }
+}
+
+/** 欢迎页工具：字号随 Web 视口宽度自动缩放。 */
+class RtfApp {
+  static buildWelcomeHtml(): string {
+    return '<!DOCTYPE html><html><head>' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=3">' +
+      '<style>' +
+      'html{-webkit-text-size-adjust:100%}' +
+      'body{margin:0;padding:clamp(12px,4vw,28px);font-family:sans-serif;' +
+      'color:#555;font-size:clamp(18px,4.6vw,30px);line-height:1.55}' +
+      'h2{font-size:clamp(24px,6.5vw,42px);color:#222;margin:0 0 .6em}' +
+      'p{margin:.5em 0}' +
+      'ul{margin:.6em 0;padding-left:1.4em}' +
+      'li{margin:.35em 0}' +
+      'b{color:#222}' +
+      '</style></head><body>' +
+      '<h2>RtfApp</h2>' +
+      '<p>点击上方按钮加载 .rtf 文件。</p>' +
+      '<ul>' +
+      '<li><b>打开RTF文件</b> - 从存储选择任意 .rtf</li>' +
+      '<li><b>文本RTF</b> - 内置样例: QQLicense.rtf</li>' +
+      '<li><b>图文RTF</b> - 内置样例: kuaipan.rtf</li>' +
+      '</ul>' +
+      '</body></html>';
   }
 }

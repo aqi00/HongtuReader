@@ -82,6 +82,23 @@ struct DocxReaderPage {
     });
   }
 
+  /**
+   * 渲染 HTML：写入沙箱文件后用 file:// 加载。
+   * 不用 loadData：其内部拼 data: URL 时不编码 '#'，HTML 中的 CSS 颜色(#222)会被
+   * 当成 URL fragment 截断，真机上表现为白屏。
+   */
+  private renderHtml(html: string): void {
+    const target: string = this.outDir + '/preview.html';
+    const file = fileIo.openSync(target,
+      fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
+    try {
+      fileIo.writeSync(file.fd, html);
+    } finally {
+      fileIo.closeSync(file);
+    }
+    this.webController.loadUrl('file://' + target);
+  }
+
   // ============================================================
   // 核心解析入口
   // ============================================================
@@ -113,13 +130,12 @@ struct DocxReaderPage {
         console.info('openSample failed', String(e));
         this.htmlContent = '<html><body style="padding:24px;color:red">Error: ' + String(e) + '</body></html>';
       } finally {
-        // 先 loadData，再把 isLoading 置 false —— 避免 @State 触发 Web 重建覆盖掉刚加载的内容
+        // 先加载 HTML，再把 isLoading 置 false —— 避免 @State 触发 Web 重建覆盖掉刚加载的内容
         try {
-          // loadData 第 4 个参数是 baseUrl，img 标签里的 file:// 相对路径需要它
-          this.webController.loadData(this.htmlContent, 'text/html', 'utf-8', this.baseUrl);
-          console.info('loadData ok, htmlLen=', this.htmlContent.length, ' baseUrl=', this.baseUrl);
+          this.renderHtml(this.htmlContent);
+          console.info('renderHtml ok, htmlLen=', this.htmlContent.length);
         } catch (_e) {
-          console.info('loadData failed', String(_e));
+          console.info('renderHtml failed', String(_e));
         }
         this.isLoading = false;
       }
@@ -164,7 +180,10 @@ struct DocxReaderPage {
         .fileAccess(true)
         .cacheMode(CacheMode.None)
         .onControllerAttached(() => {
-          this.webController.loadData(this.htmlContent, 'text/html', 'utf-8');
+          // Web 首帧 attach 时立即 loadUrl 会被丢弃，延迟到首帧之后再加载欢迎页
+          setTimeout(() => {
+            this.renderHtml(this.htmlContent);
+          }, 200);
         })
     }
     .width('100%')
@@ -175,15 +194,28 @@ struct DocxReaderPage {
 /** 工具辅助类。 */
 class DocxApp {
   static buildWelcomeHtml(): string {
-    return '<html><body style="padding:24px;font-family:sans-serif;color:#888;">' +
-      '<h2 style="color:#333">DocxApp</h2>' +
-      '<p>Click a button above to load a .docx file.</p>' +
+    // 字号随 Web 视口宽度自动缩放：小屏不至于太小，大屏也不会过大。
+    return '<!DOCTYPE html><html><head>' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=3">' +
+      '<style>' +
+      'html{-webkit-text-size-adjust:100%}' +
+      'body{margin:0;padding:clamp(12px,4vw,28px);font-family:sans-serif;' +
+      'color:#555;font-size:clamp(18px,4.6vw,30px);line-height:1.55}' +
+      'h2{font-size:clamp(24px,6.5vw,42px);color:#222;margin:0 0 .6em}' +
+      'p{margin:.5em 0}' +
+      'ul{margin:.6em 0;padding-left:1.4em}' +
+      'li{margin:.35em 0}' +
+      'b{color:#222}' +
+      '.tip{margin-top:1.4em;font-size:clamp(13px,3.2vw,18px);color:#888}' +
+      '</style></head><body>' +
+      '<h2>DocxApp</h2>' +
+      '<p>点击上方按钮加载 .docx 文件。</p>' +
       '<ul>' +
       '<li><b>打开文件</b> - 从存储选择任意 .docx</li>' +
-      '<li><b>文本WORD</b> - 样例: xinguan.docx (text only)</li>' +
+      '<li><b>文本WORD</b> - 样例: kunming.docx (text only)</li>' +
       '<li><b>图文WORD</b> - 样例: jiaju.docx (with images)</li>' +
       '</ul>' +
-      '<p style="margin-top:24px;font-size:12px">ArkTS native port from Android docxtest</p>' +
+      '<p class="tip">ArkTS native port from Android docxtest</p>' +
       '</body></html>';
   }
 

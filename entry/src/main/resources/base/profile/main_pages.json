@@ -23,6 +23,13 @@
     "pages/XpsReaderPage",
     "pages/OdtReaderPage",
     "pages/UmdReaderPage",
-    "pages/CebReaderPage"
+    "pages/CebReaderPage",
+    "pages/MppReaderPage",
+    "pages/MmapReaderPage",
+    "pages/XmindReaderPage",
+    "pages/MailReaderPage",
+    "pages/HwpxReaderPage",
+    "pages/PdbReaderPage",
+    "pages/LitReaderPage"
   ]
 }
