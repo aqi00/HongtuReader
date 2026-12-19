@@ -10,14 +10,17 @@
 ## 特色功能
 
 - 支持浏览阅读的电子文档格式：
-  - Office文档 (**.docx**, **.xlsx**, **.pptx**, **.vsdx**)
+  - Office文档 (**.docx**, **.xlsx**, **.pptx**, **.vsdx**, **.hwpx**)
   - 公文归档 (**.pdf**, **.ofd**, **.ceb**, **.cebx**, **.xps**, **.oxps**)
-  - 小说连载 (**.epub**, **.fb2**, **.umd**)
+  - 小说连载 (**.epub**, **.umd**, **.fb2**, **.fb3**, **.pdb**, **.lit**)
   - Kindle文档 (**.azw3**, **.mobi**, **.azw**)
   - 文献扫描 (**.pdf**, **.caj**, **.djvu**, **.djv**)
   - 富文本 (**.md**, **.rtf**, **.odt**, **.chm**, **.mht**, **.mhtml**)
   - 漫画动漫 (**.cbr**, **.cbz**, **.cbt**, **.cb7**)
   - XML票据 (**.xml**, 包含：数电发票、火车票、飞机票)
+  - 项目计划 (**.mpp**, 格式为MPP14，Project2010-2021)
+  - 思维导图 (**.mmap**, **.xmind**, 其中xmind格式含Pro版和Zen版)
+  - 电子邮件 (**.eml**, **.msg**)
 
 ## 使用方法
 
