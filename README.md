@@ -12,8 +12,8 @@
 - 支持浏览阅读的电子文档格式：
   - Office文档 (**.docx**, **.xlsx**, **.pptx**, **.vsdx**, **.hwpx**)
   - 公文归档 (**.pdf**, **.ofd**, **.ceb**, **.cebx**, **.xps**, **.oxps**)
-  - 小说连载 (**.epub**, **.umd**, **.fb2**, **.fb3**, **.pdb**, **.lit**)
-  - Kindle文档 (**.azw3**, **.mobi**, **.azw**)
+  - 小说连载 (**.epub**, **.umd**, **.fb2**, **.fb3**, **.lit**, **.tcr**, **.lrf**)
+  - Kindle文档 (**.azw3**, **.mobi**, **.azw**, **.prc**, **.pdb**)
   - 文献扫描 (**.pdf**, **.caj**, **.djvu**, **.djv**)
   - 富文本 (**.md**, **.rtf**, **.odt**, **.chm**, **.mht**, **.mhtml**)
   - 漫画动漫 (**.cbr**, **.cbz**, **.cbt**, **.cb7**)
