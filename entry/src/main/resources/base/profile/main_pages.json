@@ -30,6 +30,9 @@
     "pages/MailReaderPage",
     "pages/HwpxReaderPage",
     "pages/PdbReaderPage",
-    "pages/LitReaderPage"
+    "pages/LitReaderPage",
+    "pages/PrcReaderPage",
+    "pages/TcrReaderPage",
+    "pages/LrfReaderPage"
   ]
 }
