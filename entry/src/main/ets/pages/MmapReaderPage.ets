@@ -8,6 +8,8 @@ import { FileUtil } from '../mmap/FileUtil';
 
 /** 内置样例：resfile 目录下的 MindManager 导图 */
 const SAMPLE_MMAP: string = 'android.mmap';
+/** 视图切换 Radio 组名 */
+const VIEW_MODE_GROUP: string = 'viewModeGroup';
 
 /**
  * MMAP 思维导图查看器首页。
@@ -21,7 +23,7 @@ struct MmapReaderPage {
 
   // ---------- UI 状态 ----------
   @State fileName: string = '';
-  @State infoText: string = '点击「示例MMAP」加载内置样例，或「打开MMAP文件」选择 .mmap';
+  @State infoText: string = '点击「样例MMAP」加载内置样例，或「打开MMAP文件」选择 .mmap';
   @State isLoading: boolean = false;
   /** 视图模式：outline = 大纲，map = 脑图 */
   @State viewMode: string = 'outline';
@@ -120,9 +122,6 @@ struct MmapReaderPage {
   // 渲染与加载
   // ============================================================
   private switchMode(mode: string): void {
-    if (this.viewMode === mode) {
-      return;
-    }
     this.viewMode = mode;
     if (this.doc !== null) {
       this.renderCurrent();
@@ -178,27 +177,59 @@ struct MmapReaderPage {
           .enabled(!this.isLoading)
           .onClick(() => this.chooseDocument())
 
-        Button('示例MMAP')
+        Button('样例MMAP')
           .fontSize(16).padding({left:8, right:8})
           .type(ButtonType.Normal)
           .enabled(!this.isLoading)
           .onClick(() => this.openFile(this.sampleDir + '/' + SAMPLE_MMAP))
 
-        Button('大纲')
-          .fontSize(16).padding({left:8, right:8})
-          .type(ButtonType.Normal)
-          .layoutWeight(1)
-          .backgroundColor(this.viewMode === 'outline' ? '#3A7BD5' : '#E3E9F2')
-          .fontColor(this.viewMode === 'outline' ? '#FFFFFF' : '#3D4A5C')
-          .onClick(() => this.switchMode('outline'))
+        Row({ space: 4 }) {
+          Radio({ value: 'outline', group: VIEW_MODE_GROUP })
+            .checked(this.viewMode === 'outline')
+            .width(18)
+            .height(18)
+            .radioStyle({
+              checkedBackgroundColor: '#3A7BD5',
+              uncheckedBorderColor: '#8A94A6'
+            })
+            .onChange((isChecked: boolean) => {
+              if (isChecked) {
+                this.switchMode('outline');
+              }
+            })
 
-        Button('脑图')
-          .fontSize(16).padding({left:8, right:8})
-          .type(ButtonType.Normal)
-          .layoutWeight(1)
-          .backgroundColor(this.viewMode === 'map' ? '#3A7BD5' : '#E3E9F2')
-          .fontColor(this.viewMode === 'map' ? '#FFFFFF' : '#3D4A5C')
-          .onClick(() => this.switchMode('map'))
+          Text('大纲')
+            .fontSize(16)
+            .fontColor(this.viewMode === 'outline' ? '#3A7BD5' : '#3D4A5C')
+        }
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(6)
+
+        Row({ space: 4 }) {
+          Radio({ value: 'map', group: VIEW_MODE_GROUP })
+            .checked(this.viewMode === 'map')
+            .width(18)
+            .height(18)
+            .radioStyle({
+              checkedBackgroundColor: '#3A7BD5',
+              uncheckedBorderColor: '#8A94A6'
+            })
+            .onChange((isChecked: boolean) => {
+              if (isChecked) {
+                this.switchMode('map');
+              }
+            })
+
+          Text('脑图')
+            .fontSize(16)
+            .fontColor(this.viewMode === 'map' ? '#3A7BD5' : '#3D4A5C')
+        }
+        .layoutWeight(1)
+        .justifyContent(FlexAlign.Center)
+        .padding({ left: 8, right: 8, top: 6, bottom: 6 })
+        .borderRadius(6)
       }
       .width('100%')
       .padding({ left: 4, right: 4, top: 4, bottom: 4 })
@@ -208,7 +239,7 @@ struct MmapReaderPage {
         .fontSize(14)
         .fontColor('#6B7686')
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .padding({ left: 4, right: 4, top: 2, bottom: 4 })
+        .padding({ left: 12, right: 12, top: 2, bottom: 4 })
 
       Web({ src: '', controller: this.webController })
         .width('100%')

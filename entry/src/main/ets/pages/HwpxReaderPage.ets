@@ -239,11 +239,10 @@ struct HwpxReaderPage {
     Column() {
       // 按钮行
       Row({space:4}) {
-        Button('打开文件')
+        Button('打开HWPX文件')
           .fontSize(17)
           .type(ButtonType.Normal)
           .enabled(!this.isLoading)
-          .layoutWeight(1)
           .onClick(() => this.chooseDocument())
 
         Button('HWPX样例')

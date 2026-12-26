@@ -13,6 +13,8 @@ export class ArchiveEntry {
   folderIndex: number = -1;
   offsetInFolder: number = 0;
   crc: number = 0;
+  /** RAR5：解压窗口（字典）大小 */
+  windowSize: number = 0;
 
   constructor(name: string, size: number, packedSize: number, method: number, offset: number) {
     this.name = name;

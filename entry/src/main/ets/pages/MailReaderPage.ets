@@ -2,13 +2,17 @@ import { BusinessError } from '@ohos.base';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { common } from '@kit.AbilityKit';
-import { MailParser, ParseResult } from '../mail/MailParser';
+import { createEmptyParseResult, MailParser, ParseResult } from '../mail/MailParser';
 import { MsgParser } from '../mail/MsgParser';
+import { EmlxParser } from '../mail/EmlxParser';
+import { MboxParser } from '../mail/MboxParser';
 
 const SAMPLE_TEXT_EML = 'text.eml';
 const SAMPLE_HTML_EML = 'html.eml';
 const SAMPLE_MULTI_EML = 'sample.eml';
 const SAMPLE_MSG = 'sample.msg';
+const SAMPLE_EMLX = 'sample.emlx';
+const SAMPLE_MBOX = 'sample.mbox';
 
 /**
  * MailApp 主页面 —— 参考 DocxApp 布局
@@ -26,6 +30,9 @@ struct MailReaderPage {
   @State attachmentNames: string = '';
   @State isLoading: boolean = false;
   @State htmlContent: string = MailApp.buildWelcomeHtml();
+  /** MBOX 可能包含多封邮件，这里保存全部结果并用 mboxIndex 翻页 */
+  @State mboxMessages: ParseResult[] = [];
+  @State mboxIndex: number = 0;
 
   private webController: webview.WebviewController = new webview.WebviewController();
   private ctx: common.UIAbilityContext | null = null;
@@ -53,6 +60,8 @@ struct MailReaderPage {
         fileIo.copyFileSync(`${this.sampleDir}/${SAMPLE_HTML_EML}`, `${this.outDir}/${SAMPLE_HTML_EML}`);
         fileIo.copyFileSync(`${this.sampleDir}/${SAMPLE_MULTI_EML}`, `${this.outDir}/${SAMPLE_MULTI_EML}`);
         fileIo.copyFileSync(`${this.sampleDir}/${SAMPLE_MSG}`, `${this.outDir}/${SAMPLE_MSG}`);
+        fileIo.copyFileSync(`${this.sampleDir}/${SAMPLE_EMLX}`, `${this.outDir}/${SAMPLE_EMLX}`);
+        fileIo.copyFileSync(`${this.sampleDir}/${SAMPLE_MBOX}`, `${this.outDir}/${SAMPLE_MBOX}`);
         console.info('MailApp.sampleDir =', this.sampleDir);
         console.info('MailApp.outDir =', this.outDir);
         // 启动即准备欢迎页，等 Web 控制器 attached 后加载
@@ -70,7 +79,7 @@ struct MailReaderPage {
     if (!this.ctx) return;
     const options = new picker.DocumentSelectOptions();
     options.maxSelectNumber = 1;
-    options.fileSuffixFilters = ['.eml', '.msg'];
+    options.fileSuffixFilters = ['.eml', '.msg', '.emlx', '.mbox'];
     const pv = new picker.DocumentViewPicker(this.ctx);
     pv.select(options).then((uris: Array<string>) => {
       if (uris.length === 0) return;
@@ -95,42 +104,82 @@ struct MailReaderPage {
     setTimeout(async () => {
       try {
         console.info('MailApp.openSample path=' + pathOrUri);
-        const result: ParseResult = MsgParser.isMsgFile(pathOrUri)
-          ? MsgParser.parse(pathOrUri, this.outDir)
-          : MailParser.parse(pathOrUri, this.outDir);
-
-        if (!result.success) {
-          console.info('MailApp.parse failed, error=' + result.error);
-          this.subject = '(解析失败)';
-          this.from = this.to = this.date = '';
-          this.attachmentCount = 0;
-          this.attachmentNames = '';
-          const errHtml = '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-            '<body style="padding:24px;color:red;font-size:18px">Parse failed: ' +
-            result.error + '</body></html>';
-          this.updateWeb(errHtml);
-        } else {
-          this.subject = result.subject;
-          this.from = result.from;
-          this.to = result.to;
-          this.date = result.date;
-          this.attachmentCount = result.attachments.length;
-          const names: string[] = [];
-          for (let i = 0; i < result.attachments.length; i++) {
-            names.push(result.attachments[i].fileName);
+        let result: ParseResult;
+        // 按文件内容探测格式，逻辑与 omnimail 的 detectFormat 一致
+        if (MboxParser.isMboxFile(pathOrUri)) {
+          const mbox = MboxParser.parse(pathOrUri, this.outDir);
+          if (!mbox.success || mbox.messages.length === 0) {
+            this.mboxMessages = [];
+            this.mboxIndex = 0;
+            result = MailApp.errorResult(mbox.success ? 'MBOX 文件中没有邮件' : mbox.error);
+          } else {
+            const list: ParseResult[] = [];
+            for (let i = 0; i < mbox.messages.length; i++) {
+              list.push(mbox.messages[i].result);
+            }
+            this.mboxMessages = list;
+            this.mboxIndex = 0;
+            result = list[0];
           }
-          this.attachmentNames = names.join('、');
-          this.updateWeb(result.html);
+        } else {
+          this.mboxMessages = [];
+          this.mboxIndex = 0;
+          if (EmlxParser.isEmlxFile(pathOrUri)) {
+            result = EmlxParser.parse(pathOrUri, this.outDir);
+          } else if (MsgParser.isMsgFile(pathOrUri)) {
+            result = MsgParser.parse(pathOrUri, this.outDir);
+          } else {
+            result = MailParser.parse(pathOrUri, this.outDir);
+          }
         }
+        console.info('MailApp.parse success=' + result.success + ' subject=' + result.subject);
+        this.applyResult(result);
       } catch (e) {
         console.info('openSample failed', String(e));
-        const errHtml = '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
-          '<body style="padding:24px;color:red;font-size:18px">Error: ' + String(e) + '</body></html>';
-        this.updateWeb(errHtml);
+        this.applyResult(MailApp.errorResult(String(e)));
       } finally {
         this.isLoading = false;
       }
     }, 50);
+  }
+
+  /** 把一份解析结果展示到头部信息栏与 Web 预览区 */
+  private applyResult(result: ParseResult): void {
+    if (!result.success) {
+      console.info('MailApp.parse failed, error=' + result.error);
+      this.subject = '(解析失败)';
+      this.from = this.to = this.date = '';
+      this.attachmentCount = 0;
+      this.attachmentNames = '';
+      const errHtml = '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
+        '<body style="padding:24px;color:red;font-size:18px">Parse failed: ' +
+        result.error + '</body></html>';
+      this.updateWeb(errHtml);
+      return;
+    }
+    this.subject = result.subject;
+    this.from = result.from;
+    this.to = result.to;
+    this.date = result.date;
+    this.attachmentCount = result.attachments.length;
+    const names: string[] = [];
+    for (let i = 0; i < result.attachments.length; i++) {
+      names.push(result.attachments[i].fileName);
+    }
+    this.attachmentNames = names.join('、');
+    this.updateWeb(result.html);
+  }
+
+  /** MBOX 多封邮件翻页 */
+  private switchMbox(offset: number): void {
+    const count = this.mboxMessages.length;
+    if (count === 0) return;
+    let next = this.mboxIndex + offset;
+    if (next < 0) next = 0;
+    if (next >= count) next = count - 1;
+    if (next === this.mboxIndex) return;
+    this.mboxIndex = next;
+    this.applyResult(this.mboxMessages[next]);
   }
 
   /** 将 HTML 写入沙箱文件，然后用 loadUrl 加载 —— 规避 loadData 对 '#' 的截断问题 */
@@ -246,6 +295,48 @@ struct MailReaderPage {
       .width('100%')
       .padding({ left: 4, right: 4, top: 2, bottom: 2 })
 
+      Row({ space:4 }) {
+        Button('解析EMLX')
+          .layoutWeight(1)
+          .fontSize(17)
+          .type(ButtonType.Normal)
+          .enabled(!this.isLoading)
+          .onClick(() => this.openSample(this.outDir + '/' + SAMPLE_EMLX))
+
+        Button('解析MBOX')
+          .layoutWeight(1)
+          .fontSize(17)
+          .type(ButtonType.Normal)
+          .enabled(!this.isLoading)
+          .onClick(() => this.openSample(this.outDir + '/' + SAMPLE_MBOX))
+      }
+      .width('100%')
+      .padding({ left: 4, right: 4, top: 2, bottom: 2 })
+
+      // MBOX 多封邮件时显示翻页控件
+      if (this.mboxMessages.length > 0) {
+        Row({ space: 4 }) {
+          Button('上一封')
+            .fontSize(16)
+            .type(ButtonType.Normal)
+            .enabled(this.mboxIndex > 0)
+            .onClick(() => this.switchMbox(-1))
+
+          Text('第 ' + (this.mboxIndex + 1) + ' / ' + this.mboxMessages.length + ' 封')
+            .fontSize(15)
+            .fontColor('#555555')
+
+          Button('下一封')
+            .fontSize(16)
+            .type(ButtonType.Normal)
+            .enabled(this.mboxIndex < this.mboxMessages.length - 1)
+            .onClick(() => this.switchMbox(1))
+        }
+        .width('100%')
+        .justifyContent(FlexAlign.Center)
+        .padding({ left: 4, right: 4, top: 2, bottom: 4 })
+      }
+
       // 邮件头信息栏
       Column() {
         if (this.filePath) {
@@ -337,16 +428,24 @@ class MailApp {
       'ul{padding-left:24px;margin:8px 0}li{margin:6px 0}' +
       '</style></head><body>' +
       '<h2>MailApp · 邮件阅读器</h2>' +
-      '<p>点击上方按钮加载 .eml / .msg 文件</p>' +
+      '<p>点击上方按钮加载 .eml / .msg / .emlx / .mbox 文件</p>' +
       '<ul>' +
-      '<li><b>打开邮件</b> - 从存储选择任意 .eml 或 .msg</li>' +
+      '<li><b>打开邮件</b> - 从存储选择 .eml / .msg / .emlx / .mbox</li>' +
       '<li><b>文本EML</b> - text.eml（text/plain）</li>' +
       '<li><b>网页EML</b> - html.eml（text/html + quoted-printable）</li>' +
       '<li><b>多附件EML</b> - mobile.eml（multipart/mixed，多附件 + 内嵌图片）</li>' +
       '<li><b>带图片MSG</b> - sample.msg（Outlook MSG，OLE2 复合文档）</li>' +
+      '<li><b>解析EMLX</b> - sample.emlx（Apple Mail，按长度前缀剥离 plist）</li>' +
+      '<li><b>解析MBOX</b> - sample.mbox（邮箱归档，多封邮件可翻页浏览）</li>' +
       '</ul>' +
-      '<p style="margin-top:24px;font-size:16px">ArkTS 原生 MIME / MSG 解析，无外部依赖</p>' +
+      '<p style="margin-top:24px;font-size:16px">ArkTS 原生 MIME / MSG / EMLX / MBOX 解析，无外部依赖</p>' +
       '</body></html>';
+  }
+
+  static errorResult(error: string): ParseResult {
+    const result = createEmptyParseResult();
+    result.error = error;
+    return result;
   }
 
   /** 在 <head> 后注入唯一 token，用于校验 loadUrl 是否真的生效 */

@@ -1,13 +1,11 @@
 import { ArchiveEntry, ArchiveReader } from './Archive';
 import { ByteReader } from './ByteReader';
 import { Utf8 } from './Utf8';
+import { Rar5Decoder } from './Rar5Decoder';
 
 /**
  * RAR5(CBR) 读取器。
- * 纯 TS 无法实现 RAR 专有压缩算法，因此这里支持：
- *   - RAR5 容器结构解析（文件列表、偏移、大小、CRC）
- *   - method=0（存储/不压缩）条目直接读取
- *   - 压缩条目（m1~m5）抛出明确错误，由界面提示
+ * 支持 RAR5 容器解析与 m0（存储）/ m1~m5（Huffman + LZSS）条目解压。
  */
 export class RarReader implements ArchiveReader {
   private data: Uint8Array;
@@ -23,10 +21,19 @@ export class RarReader implements ArchiveReader {
   }
 
   read(entry: ArchiveEntry): Uint8Array {
-    if (entry.method !== 0) {
-      throw new Error('该 CBR 使用了 RAR 压缩算法(m' + entry.method + ')，当前版本仅支持存储模式的 RAR');
+    const packed = this.data.subarray(entry.offset, entry.offset + entry.packedSize);
+    if (entry.method === 0) {
+      const out = packed.slice(0, entry.size);
+      if (out.length !== entry.size) {
+        throw new Error('rar5: 存储条目数据不完整');
+      }
+      return out;
     }
-    return this.data.slice(entry.offset, entry.offset + entry.size);
+    if (entry.method < 1 || entry.method > 5) {
+      throw new Error('rar5: 不支持的压缩方法 m' + entry.method);
+    }
+    const decoder = new Rar5Decoder(this.data);
+    return decoder.decodeEntry(packed, entry.size, entry.windowSize, entry.crc, entry.method);
   }
 
   private parse(): void {
@@ -85,6 +92,7 @@ export class RarReader implements ArchiveReader {
           }
           const e = new ArchiveEntry(name, unpackedSize, dataSize, method, dataStart);
           e.crc = crc;
+          e.windowSize = 0x20000 * Math.pow(2, Math.floor(compInfo / 1024) & 15);
           this.entries.push(e);
         }
       } else if (headerType === 4) { // 加密头

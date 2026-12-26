@@ -70,8 +70,24 @@ class StreamsInfo {
   folders: Folder[] = [];
 }
 
+/** 固实 folder 的增量解码状态：保留 LZMA2 解码器断点，按需解码到指定输出偏移 */
+class Lzma2FolderState {
+  out: Uint8Array;
+  input: Uint8Array;
+  dec: LzmaDecoder = new LzmaDecoder();
+  decoded: number = 0;
+  ended: boolean = false;
+
+  constructor(outSize: number, input: Uint8Array) {
+    this.out = new Uint8Array(outSize);
+    this.input = input;
+  }
+}
+
 /**
- * 7z(CB7) 读取器：解析签名头/编码头/文件信息，固实块整体解码后按子流切分。
+ * 7z(CB7) 读取器：解析签名头/编码头/文件信息，按子流切分输出。
+ * 对常见的单 LZMA2 coder 固实块采用增量解码：首屏只解到第一页末尾，
+ * 避免一次性解压整个 Solid folder；其他 coder 链仍整体解码。
  * 支持 Copy / LZMA / LZMA2 / Delta 编码器（漫画包通常只用 LZMA2）。
  */
 export class SevenZipReader implements ArchiveReader {
@@ -79,6 +95,7 @@ export class SevenZipReader implements ArchiveReader {
   private entries: ArchiveEntry[] = [];
   private main: StreamsInfo = new StreamsInfo();
   private cache: Map<number, Uint8Array> = new Map<number, Uint8Array>();
+  private lzma2States: Map<number, Lzma2FolderState> = new Map<number, Lzma2FolderState>();
 
   constructor(data: Uint8Array) {
     this.data = data;
@@ -91,14 +108,46 @@ export class SevenZipReader implements ArchiveReader {
 
   read(entry: ArchiveEntry): Uint8Array {
     const folder = this.main.folders[entry.folderIndex];
+    const start = entry.offsetInFolder;
+    const end = Math.min(start + entry.size, folder.finalOutSize());
+    if (this.isSingleLzma2Folder(folder)) {
+      this.ensureLzma2Decoded(entry.folderIndex, end);
+      const state = this.lzma2States.get(entry.folderIndex);
+      if (state === undefined) {
+        throw new Error('7z: missing lzma2 state');
+      }
+      return state.out.slice(start, Math.min(end, state.decoded));
+    }
     let buf = this.cache.get(entry.folderIndex);
     if (buf === undefined) {
       buf = this.decodeFolder(this.main, entry.folderIndex);
       this.cache.set(entry.folderIndex, buf);
     }
-    const start = entry.offsetInFolder;
-    const end = Math.min(start + entry.size, buf.length);
-    return buf.slice(start, end);
+    return buf.slice(start, Math.min(start + entry.size, buf.length));
+  }
+
+  /** 单 LZMA2 coder + 单 pack stream 是 7-Zip 默认固实块的形式 */
+  private isSingleLzma2Folder(f: Folder): boolean {
+    return f.coders.length === 1 && f.coders[0].id.length === 1
+      && f.coders[0].id[0] === 0x21 && f.packStreams.length === 1;
+  }
+
+  /** 按需把 folder 解到 needEnd（绝对输出偏移），保留断点供后续页继续 */
+  private ensureLzma2Decoded(folderIndex: number, needEnd: number): void {
+    let state = this.lzma2States.get(folderIndex);
+    if (state === undefined) {
+      const f = this.main.folders[folderIndex];
+      state = new Lzma2FolderState(f.finalOutSize(), this.getFolderInput(this.main, folderIndex));
+      this.lzma2States.set(folderIndex, state);
+    }
+    while (state.decoded < needEnd && !state.ended) {
+      const prev = state.decoded;
+      state.ended = state.dec.decodeLzma2Until(state.input, state.out, needEnd, 0);
+      state.decoded = state.dec.getLzma2OutputPos();
+      if (state.decoded <= prev && !state.ended) {
+        throw new Error('7z: lzma2 decode stalled');
+      }
+    }
   }
 
   // ---------------- 解析 ----------------
@@ -474,9 +523,9 @@ export class SevenZipReader implements ArchiveReader {
 
   // ---------------- 解码 ----------------
 
-  private decodeFolder(si: StreamsInfo, index: number): Uint8Array {
+  /** 组装指定 folder 的打包输入数据 */
+  private getFolderInput(si: StreamsInfo, index: number): Uint8Array {
     const f = si.folders[index];
-    // 计算该 folder 的打包数据起点
     let packOffset = 32 + si.packPos;
     let streamCursor = 0;
     for (let i = 0; i < index; i++) {
@@ -486,8 +535,6 @@ export class SevenZipReader implements ArchiveReader {
         streamCursor++;
       }
     }
-
-    // 组装该 folder 的输入数据
     let inSize = 0;
     for (let k = 0; k < f.packStreams.length; k++) {
       inSize += si.packSizes[streamCursor + k];
@@ -501,6 +548,12 @@ export class SevenZipReader implements ArchiveReader {
       inPos += sz;
       dataPos += sz;
     }
+    return input;
+  }
+
+  private decodeFolder(si: StreamsInfo, index: number): Uint8Array {
+    const f = si.folders[index];
+    const input = this.getFolderInput(si, index);
 
     // 计算 coder 链（从输入流到最终输出）
     // bindPair：某个 coder 的输入流(inIndex) 接在另一个 coder 的输出流(outIndex) 上

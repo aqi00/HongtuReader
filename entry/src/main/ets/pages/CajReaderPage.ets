@@ -1,7 +1,7 @@
 /**
  * CAJ 阅读器主页面。
  *
- * 结构参考同目录 DocxApp 的 Index.ets：顶部按钮行 + 状态栏 + ArkWeb 内容区。
+ * 结构参考同目录 CebxApp 的 Index.ets：顶部按钮行 + 状态栏 + 文字欢迎页 / ArkWeb 内容区。
  * CAJ 解析沿用 koodo-reader 的 caj2pdf-rust（WASM，已针对 tagged legacy-24
  * 文本记录打过补丁），转换在页面内经 WebAssembly 完成，PDF 由 pdf.js 渲染。
  */
@@ -17,6 +17,10 @@ const PAGE_URL = CAJ_ORIGIN + '/caj/index.html';
 /** 内置样例（resfile 目录） */
 const SAMPLE_CAJ1 = 'niguangnan.caj';
 const SAMPLE_CAJ2 = 'xuesheng.caj';
+
+/** 视图模式：欢迎页 / 转换后的 PDF Web 页面 */
+const VIEW_WELCOME: number = 0;
+const VIEW_WEB: number = 1;
 
 const TEXT_SECONDARY = '#6B7280';
 const BRAND = '#0F766E';
@@ -68,6 +72,7 @@ struct CajReaderPage {
   @State progress: number = 0;
   @State loading: boolean = false;
   @State errorText: string = '';
+  @State viewMode: number = VIEW_WELCOME;
 
   private webController: webview.WebviewController = new webview.WebviewController();
   private bridge: CajBridge = new CajBridge();
@@ -78,7 +83,6 @@ struct CajReaderPage {
   private token: number = 0;
   private pendingToken: number = 0;
   private pageReady: boolean = false;
-  private autoOpened: boolean = false;
 
   aboutToAppear(): void {
     this.ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -102,19 +106,9 @@ struct CajReaderPage {
     this.bridge.onReadyCb = () => {
       this.pageReady = true;
       this.flushPending();
-      //this.openInitialSample();
     };
     console.info(`${TAG} aboutToAppear, resourceDir=${this.ctx.resourceDir}`);
   }
-
-  // /** 首次进入时自动打开内置样例，省去用户先点按钮。 */
-  // private openInitialSample(): void {
-  //   if (this.autoOpened || this.token > 0) {
-  //     return;
-  //   }
-  //   this.autoOpened = true;
-  //   this.openSample(SAMPLE_CAJ1);
-  // }
 
   // ============================================================
   // 文件选择 / 打开
@@ -171,9 +165,12 @@ struct CajReaderPage {
     this.statusText = `正在读取 ${name}`;
     this.cajBytes = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
     this.token += 1;
-    if (this.pageReady) {
+    const wasWeb: boolean = this.viewMode === VIEW_WEB;
+    this.viewMode = VIEW_WEB;
+    if (wasWeb && this.pageReady) {
       this.runOpen(this.token);
     } else {
+      // Web 视图首次创建，等 onPageEnd / onReady 后统一打开
       this.pendingToken = this.token;
     }
   }
@@ -311,32 +308,70 @@ struct CajReaderPage {
           .color(BRAND)
       }
 
-      Web({ src: PAGE_URL, controller: this.webController })
+      if (this.viewMode === VIEW_WELCOME) {
+        Scroll() {
+          Column() {
+            Text('CajApp')
+              .fontSize(26)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#333333')
+              .padding({ left: 8, top: 20, bottom: 10 })
+            Text('点击上方按钮打开 .caj 文件，或加载内置样例')
+              .fontSize(15)
+              .fontColor('#666666')
+              .padding({ left: 12, bottom: 16 })
+            Text('CAJ 转换流程')
+              .fontSize(17)
+              .fontWeight(FontWeight.Medium)
+              .fontColor('#444444')
+              .padding({ left: 8, bottom: 10 })
+            Text('1. 读取 .caj 文件字节，经虚拟域交给内嵌页面\n' +
+              '2. 页面加载 caj2pdf-rust（WebAssembly）解析器，\n' +
+              '   已针对 tagged legacy-24 文本记录打过补丁\n' +
+              '3. 在页面内将 CAJ 转换为标准 PDF\n' +
+              '4. 由内嵌 pdf.js 逐页渲染，并回传状态与页码\n' +
+              '\n内置样例：科技CAJ（niguangnan.caj）、教育CAJ（xuesheng.caj）')
+              .fontSize(15)
+              .fontColor('#666666')
+              .lineHeight(20)
+              .padding({ left: 12, right: 12 })
+          }
+          .width('100%')
+          .padding({ left: 4, right: 4 })
+          .alignItems(HorizontalAlign.Start)
+          .justifyContent(FlexAlign.Start)
+        }
         .width('100%')
         .layoutWeight(1)
-        .margin({ bottom: 0 })
-        .javaScriptAccess(true)
-        .domStorageAccess(true)
-        .zoomAccess(true)
-        .fileAccess(false)
-        .cacheMode(CacheMode.None)
-        .javaScriptProxy({
-          object: this.bridge,
-          name: 'cajBridge',
-          methodList: ['onStatus', 'onProgress', 'onError', 'onPageChanged', 'onDone', 'onReady'],
-          controller: this.webController
-        })
-        .onInterceptRequest((event: OnInterceptRequestEvent) => {
-          return this.interceptRequest(event) as WebResourceResponse;
-        })
-        .onLoadIntercept((event: OnLoadInterceptEvent) => {
-          const url = event.data.getRequestUrl();
-          return !url.startsWith(CAJ_ORIGIN);
-        })
-        .onPageEnd((event: OnPageEndEvent) => {
-          this.pageReady = true;
-          this.flushPending();
-        })
+        .align(Alignment.TopStart)
+      } else {
+        Web({ src: PAGE_URL, controller: this.webController })
+          .width('100%')
+          .layoutWeight(1)
+          .margin({ bottom: 0 })
+          .javaScriptAccess(true)
+          .domStorageAccess(true)
+          .zoomAccess(true)
+          .fileAccess(false)
+          .cacheMode(CacheMode.None)
+          .javaScriptProxy({
+            object: this.bridge,
+            name: 'cajBridge',
+            methodList: ['onStatus', 'onProgress', 'onError', 'onPageChanged', 'onDone', 'onReady'],
+            controller: this.webController
+          })
+          .onInterceptRequest((event: OnInterceptRequestEvent) => {
+            return this.interceptRequest(event) as WebResourceResponse;
+          })
+          .onLoadIntercept((event: OnLoadInterceptEvent) => {
+            const url = event.data.getRequestUrl();
+            return !url.startsWith(CAJ_ORIGIN);
+          })
+          .onPageEnd((event: OnPageEndEvent) => {
+            this.pageReady = true;
+            this.flushPending();
+          })
+      }
     }
     .width('100%')
     .height('100%')

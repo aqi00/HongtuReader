@@ -33,6 +33,12 @@
     "pages/LitReaderPage",
     "pages/PrcReaderPage",
     "pages/TcrReaderPage",
-    "pages/LrfReaderPage"
+    "pages/LrfReaderPage",
+    "pages/PdgReaderPage",
+    "pages/KfxReaderPage",
+    "pages/RbReaderPage",
+    "pages/PmlReaderPage",
+    "pages/SnbReaderPage",
+    "pages/ImpReaderPage"
   ]
 }

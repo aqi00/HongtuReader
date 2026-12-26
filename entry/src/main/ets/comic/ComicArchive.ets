@@ -3,9 +3,10 @@ import { ZipReader } from './ZipReader';
 import { TarReader } from './TarReader';
 import { SevenZipReader } from './SevenZipReader';
 import { RarReader } from './RarReader';
+import { AceReader } from './AceReader';
 
 /**
- * 漫画归档统一入口：按文件头自动识别 CBZ/CBR/CB7/CBT，
+ * 漫画归档统一入口：按文件头自动识别 CBZ/CBR/CB7/CBT/CBA，
  * 并暴露"页列表 + 按页取图"的最小接口。
  */
 export class ComicArchive {
@@ -25,6 +26,8 @@ export class ComicArchive {
       book.reader = new SevenZipReader(data);
     } else if (format === 'CBT') {
       book.reader = new TarReader(data);
+    } else if (format === 'CBA') {
+      book.reader = new AceReader(data);
     } else {
       throw new Error('无法识别的归档格式');
     }
@@ -47,6 +50,10 @@ export class ComicArchive {
       if (data[0] === 0x37 && data[1] === 0x7A && data[2] === 0xBC && data[3] === 0xAF) {
         return 'CB7';
       }
+      if (data.length >= 14 && data[7] === 0x2A && data[8] === 0x2A && data[9] === 0x41
+        && data[10] === 0x43 && data[11] === 0x45 && data[12] === 0x2A && data[13] === 0x2A) {
+        return 'CBA';
+      }
       if (data.length >= 265) {
         const u = data[257];
         const s = data[258];
@@ -59,7 +66,7 @@ export class ComicArchive {
       }
     }
     const upper = ext.toUpperCase();
-    if (upper === 'CBZ' || upper === 'CBR' || upper === 'CB7' || upper === 'CBT') {
+    if (upper === 'CBZ' || upper === 'CBR' || upper === 'CB7' || upper === 'CBT' || upper === 'CBA') {
       return upper;
     }
     // 兜底：按扩展名猜测常见压缩格式
@@ -74,6 +81,9 @@ export class ComicArchive {
     }
     if (upper === 'TAR') {
       return 'CBT';
+    }
+    if (upper === 'ACE') {
+      return 'CBA';
     }
     return 'CBZ';
   }

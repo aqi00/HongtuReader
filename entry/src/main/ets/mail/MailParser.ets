@@ -308,6 +308,19 @@ function headerBodySepLen(bytes: Uint8Array, idx: number): number {
   return 2;
 }
 
+/** 只读取文件头部若干字节，用于格式探测（避免为探测而读取整个邮箱文件） */
+export function readFirstBytes(path: string, count: number): Uint8Array {
+  const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
+  try {
+    const buf = new Uint8Array(count);
+    const read = fileIo.readSync(file.fd, buf.buffer);
+    const n = Math.max(0, Math.min(read, count));
+    return buf.slice(0, n);
+  } finally {
+    fileIo.closeSync(file);
+  }
+}
+
 /* ============================================================
  * EML header parsing
  * ============================================================ */
@@ -844,6 +857,25 @@ export function buildEmailBodyHtml(body: string): string {
  * Top-level parse
  * ============================================================ */
 
+/** 构造一个空的解析结果，供错误分支与各封装格式复用 */
+export function createEmptyParseResult(): ParseResult {
+  const result: ParseResult = {
+    success: false,
+    error: '',
+    from: '',
+    to: '',
+    cc: '',
+    bcc: '',
+    subject: '',
+    date: '',
+    messageId: '',
+    headers: [],
+    html: '',
+    attachments: []
+  };
+  return result;
+}
+
 export class MailParser {
 
   /**
@@ -853,28 +885,24 @@ export class MailParser {
    *                 inline images are still embedded as data URLs.
    */
   static parse(emlPath: string, outDir: string = ''): ParseResult {
-    const result: ParseResult = {
-      success: false,
-      error: '',
-      from: '',
-      to: '',
-      cc: '',
-      bcc: '',
-      subject: '',
-      date: '',
-      messageId: '',
-      headers: [],
-      html: '',
-      attachments: []
-    };
-
     let bytes: Uint8Array;
     try {
       bytes = readAllBytes(emlPath);
     } catch (e) {
+      const result = createEmptyParseResult();
       result.error = '无法读取文件: ' + String(e);
       return result;
     }
+    return parseBytes(bytes, outDir);
+  }
+}
+
+/**
+ * 解析已读入内存的 RFC822/MIME 邮件字节。
+ * EMLX / MBOX 等封装格式剥离外层包装后复用此入口。
+ */
+export function parseBytes(bytes: Uint8Array, outDir: string = ''): ParseResult {
+    const result = createEmptyParseResult();
     if (!bytes || bytes.length === 0) {
       result.error = '文件为空';
       return result;
@@ -929,7 +957,6 @@ export class MailParser {
     result.html = buildEmailBodyHtml(htmlBody);
     result.success = true;
     return result;
-  }
 }
 
 /* ---- helpers for attachment saving ---- */
